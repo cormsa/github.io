@@ -1,0 +1,1277 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>安全指示書・工事作業許可システム</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Noto Sans JP & Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans JP', sans-serif;
+            background-color: #f1f5f9;
+        }
+        /* 印刷用スタイル */
+        @media print {
+            body {
+                background-color: #ffffff;
+            }
+            .no-print {
+                display: none !important;
+            }
+            .print-only {
+                display: block !important;
+            }
+            .shadow-md, .shadow-sm, .shadow-lg {
+                box-shadow: none !important;
+            }
+            .border {
+                border-color: #cbd5e1 !important;
+            }
+            input, select, textarea {
+                border: none !important;
+                background: transparent !important;
+                padding: 0 !important;
+            }
+            .signature-canvas {
+                border: 1px solid #cbd5e1 !important;
+                background: #ffffff !important;
+            }
+        }
+        .signature-canvas {
+            touch-action: none; /* スマホでのスクロールを防止して描画をスムーズにする */
+        }
+        /* カスタムスクロールバー */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased pb-24">
+
+    <!-- ヘッダー -->
+    <header class="bg-slate-900 text-white sticky top-0 z-30 shadow-md no-print">
+        <div class="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center space-x-3">
+                <div class="bg-amber-500 p-2 rounded-lg text-slate-900">
+                    <i data-lucide="shield-alert" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold tracking-tight">安全指示書・工事作業許可システム</h1>
+                    <p class="text-xs text-slate-400">デジタル安全管理・リスクアセスメントフォーム</p>
+                </div>
+            </div>
+            <div class="flex items-center space-x-2">
+                <button type="button" onclick="loadSampleData()" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg border border-slate-700 transition flex items-center gap-1.5">
+                    <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
+                    <span>サンプル入力</span>
+                </button>
+                <button type="button" onclick="resetForm()" class="text-xs bg-slate-800 hover:bg-rose-900/50 text-slate-200 hover:text-rose-200 px-3 py-2 rounded-lg border border-slate-700 transition flex items-center gap-1.5">
+                    <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                    <span>リセット</span>
+                </button>
+            </div>
+        </div>
+        <!-- リアルタイム進捗バー -->
+        <div class="bg-slate-800 px-4 py-2 border-t border-slate-700">
+            <div class="max-w-5xl mx-auto flex items-center justify-between text-xs mb-1">
+                <span class="text-slate-300 font-medium flex items-center gap-1.5">
+                    <span id="status-indicator" class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span>
+                    <span id="status-text">必須項目が未完了です（作業許可不可）</span>
+                </span>
+                <span class="text-slate-300 font-bold"><span id="progress-percent">0</span>% 完了</span>
+            </div>
+            <div class="max-w-5xl mx-auto w-full bg-slate-700 rounded-full h-1.5 overflow-hidden">
+                <div id="progress-bar" class="bg-amber-500 h-1.5 rounded-full transition-all duration-300" style="width: 0%"></div>
+            </div>
+        </div>
+    </header>
+
+    <!-- メインコンテンツ -->
+    <main class="max-w-5xl mx-auto px-4 pt-6 space-y-6">
+
+        <!-- 印刷用タイトルヘッダー -->
+        <div class="hidden print-only border-b-2 border-slate-900 pb-2 mb-4">
+            <div class="flex justify-between items-end">
+                <h1 class="text-2xl font-bold">安全指示書（工事作業許可書）</h1>
+                <p class="text-sm">出力日時: <span id="print-date"></span></p>
+            </div>
+        </div>
+
+        <!-- 検印欄（現場代理人・担当者・指示者） -->
+        <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+                <h2 class="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+                    <i data-lucide="stamp" class="w-4 h-4 text-rose-600"></i>
+                    <span>検印欄</span>
+                </h2>
+                <p class="text-xs text-slate-500 mt-0.5 no-print">各枠をタップすると電子検印を押印・解除できます</p>
+            </div>
+            <div class="grid grid-cols-3 border border-slate-400 rounded-lg overflow-hidden shrink-0 self-end sm:self-auto bg-white">
+                <!-- 現場代理人 -->
+                <div class="border-r border-slate-400 flex flex-col w-24 sm:w-28">
+                    <div class="bg-slate-100 border-b border-slate-400 text-center py-1 text-xs font-bold text-slate-700">
+                        現場代理人
+                    </div>
+                    <button type="button" id="stamp-agent" data-role="現場代理人" onclick="toggleStamp('agent', '現場代理人')"
+                        class="stamp-btn h-20 flex flex-col items-center justify-center p-1 hover:bg-slate-50 active:bg-slate-100 transition cursor-pointer relative group select-none">
+                        <span class="text-[11px] text-slate-400 group-hover:text-slate-600 pointer-events-none no-print">タップして検印</span>
+                    </button>
+                </div>
+                <!-- 担当者 -->
+                <div class="border-r border-slate-400 flex flex-col w-24 sm:w-28">
+                    <div class="bg-slate-100 border-b border-slate-400 text-center py-1 text-xs font-bold text-slate-700">
+                        担当者
+                    </div>
+                    <button type="button" id="stamp-staff" data-role="担当者" onclick="toggleStamp('staff', '担当者')"
+                        class="stamp-btn h-20 flex flex-col items-center justify-center p-1 hover:bg-slate-50 active:bg-slate-100 transition cursor-pointer relative group select-none">
+                        <span class="text-[11px] text-slate-400 group-hover:text-slate-600 pointer-events-none no-print">タップして検印</span>
+                    </button>
+                </div>
+                <!-- 指示者 -->
+                <div class="flex flex-col w-24 sm:w-28">
+                    <div class="bg-slate-100 border-b border-slate-400 text-center py-1 text-xs font-bold text-slate-700">
+                        指示者
+                    </div>
+                    <button type="button" id="stamp-instructor" data-role="指示者" onclick="toggleStamp('instructor', '指示者')"
+                        class="stamp-btn h-20 flex flex-col items-center justify-center p-1 hover:bg-slate-50 active:bg-slate-100 transition cursor-pointer relative group select-none">
+                        <span class="text-[11px] text-slate-400 group-hover:text-slate-600 pointer-events-none no-print">タップして検印</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- セクション1: 基本情報 -->
+        <section class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="bg-slate-50 px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <span class="bg-slate-800 text-white text-xs font-bold px-2 py-0.5 rounded">1</span>
+                    <h2 class="font-bold text-slate-800">工事・作業基本情報</h2>
+                </div>
+                <span class="text-xs text-rose-600 font-medium">* は必須入力項目</span>
+            </div>
+            
+            <div class="p-5 grid grid-cols-1 md:grid-cols-2 gap-5">
+                <!-- 工事件名 -->
+                <div>
+                    <label class="block text-sm font-bold text-slate-700 mb-1">
+                        工事件名 <span class="text-rose-500">*</span>
+                    </label>
+                    <input type="text" id="projectName" required placeholder="例：第2工場 空調設備定期メンテナンス工事"
+                        class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition required-field">
+                </div>
+
+                <!-- 作業内容 -->
+                <div>
+                    <label class="block text-sm font-bold text-slate-700 mb-1">
+                        作業内容 <span class="text-rose-500">*</span>
+                    </label>
+                    <input type="text" id="workContent" required placeholder="例：室外機ファンモーター交換および冷媒配管補修"
+                        class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition required-field">
+                </div>
+
+                <!-- 作業場所・エリア -->
+                <div class="md:col-span-2">
+                    <label class="block text-sm font-bold text-slate-700 mb-1">
+                        作業場所・エリア <span class="text-rose-500">*</span>
+                    </label>
+                    <input type="text" id="workLocation" required placeholder="例：B棟 2階 機械室および屋上"
+                        class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition required-field">
+                </div>
+
+                <!-- 施工会社名 -->
+                <div>
+                    <label class="block text-sm font-bold text-slate-700 mb-1">
+                        施工会社名（元請・一次請） <span class="text-rose-500">*</span>
+                    </label>
+                    <input type="text" id="companyName" required placeholder="例：株式会社〇〇エンジニアリング"
+                        class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition required-field">
+                </div>
+
+                <!-- 工事責任者名 -->
+                <div>
+                    <label class="block text-sm font-bold text-slate-700 mb-1">
+                        工事責任者名 <span class="text-rose-500">*</span>
+                    </label>
+                    <input type="text" id="constructionManagerName" required placeholder="例：田中 健太"
+                        class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition required-field">
+                </div>
+
+                <!-- 作業予定日 -->
+                <div>
+                    <label class="block text-sm font-bold text-slate-700 mb-1">
+                        作業予定日 <span class="text-rose-500">*</span>
+                    </label>
+                    <input type="date" id="workDate" required
+                        class="w-full px-3 py-2.5 rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition required-field">
+                </div>
+
+                <!-- 天候 -->
+                <div>
+                    <label class="block text-sm font-bold text-slate-700 mb-1">
+                        天候 <span class="text-rose-500">*</span>
+                    </label>
+                    <div class="grid grid-cols-5 gap-1.5">
+                        <label class="cursor-pointer">
+                            <input type="radio" name="weather" value="晴れ" class="peer sr-only weather-radio" onchange="updateValidationState()">
+                            <div class="py-2 px-1 rounded-lg border border-slate-300 text-center text-xs font-bold text-slate-600 peer-checked:bg-amber-500 peer-checked:text-white peer-checked:border-amber-500 hover:bg-slate-50 transition flex flex-col items-center justify-center gap-0.5">
+                                <i data-lucide="sun" class="w-4 h-4"></i>
+                                <span>晴れ</span>
+                            </div>
+                        </label>
+                        <label class="cursor-pointer">
+                            <input type="radio" name="weather" value="曇り" class="peer sr-only weather-radio" onchange="updateValidationState()">
+                            <div class="py-2 px-1 rounded-lg border border-slate-300 text-center text-xs font-bold text-slate-600 peer-checked:bg-slate-500 peer-checked:text-white peer-checked:border-slate-500 hover:bg-slate-50 transition flex flex-col items-center justify-center gap-0.5">
+                                <i data-lucide="cloud" class="w-4 h-4"></i>
+                                <span>曇り</span>
+                            </div>
+                        </label>
+                        <label class="cursor-pointer">
+                            <input type="radio" name="weather" value="雨" class="peer sr-only weather-radio" onchange="updateValidationState()">
+                            <div class="py-2 px-1 rounded-lg border border-slate-300 text-center text-xs font-bold text-slate-600 peer-checked:bg-blue-600 peer-checked:text-white peer-checked:border-blue-600 hover:bg-slate-50 transition flex flex-col items-center justify-center gap-0.5">
+                                <i data-lucide="cloud-rain" class="w-4 h-4"></i>
+                                <span>雨</span>
+                            </div>
+                        </label>
+                        <label class="cursor-pointer">
+                            <input type="radio" name="weather" value="雪" class="peer sr-only weather-radio" onchange="updateValidationState()">
+                            <div class="py-2 px-1 rounded-lg border border-slate-300 text-center text-xs font-bold text-slate-600 peer-checked:bg-sky-500 peer-checked:text-white peer-checked:border-sky-500 hover:bg-slate-50 transition flex flex-col items-center justify-center gap-0.5">
+                                <i data-lucide="snowflake" class="w-4 h-4"></i>
+                                <span>雪</span>
+                            </div>
+                        </label>
+                        <label class="cursor-pointer">
+                            <input type="radio" name="weather" value="強風" class="peer sr-only weather-radio" onchange="updateValidationState()">
+                            <div class="py-2 px-1 rounded-lg border border-slate-300 text-center text-xs font-bold text-slate-600 peer-checked:bg-teal-600 peer-checked:text-white peer-checked:border-teal-600 hover:bg-slate-50 transition flex flex-col items-center justify-center gap-0.5">
+                                <i data-lucide="wind" class="w-4 h-4"></i>
+                                <span>強風</span>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- 作業時間帯・人数 -->
+                <div class="md:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-sm font-bold text-slate-700 mb-1">
+                            作業時間帯 <span class="text-rose-500">*</span>
+                        </label>
+                        <div class="grid grid-cols-2 gap-2">
+                            <label class="cursor-pointer">
+                                <input type="radio" name="workShift" value="昼" class="peer sr-only shift-radio" onchange="updateValidationState()">
+                                <div class="py-2.5 px-3 rounded-lg border border-slate-300 text-center text-sm font-bold text-slate-600 peer-checked:bg-amber-500 peer-checked:text-white peer-checked:border-amber-500 hover:bg-slate-50 transition flex items-center justify-center gap-1.5">
+                                    <i data-lucide="sun" class="w-4 h-4"></i>
+                                    <span>昼</span>
+                                </div>
+                            </label>
+                            <label class="cursor-pointer">
+                                <input type="radio" name="workShift" value="夜" class="peer sr-only shift-radio" onchange="updateValidationState()">
+                                <div class="py-2.5 px-3 rounded-lg border border-slate-300 text-center text-sm font-bold text-slate-600 peer-checked:bg-indigo-600 peer-checked:text-white peer-checked:border-indigo-600 hover:bg-slate-50 transition flex items-center justify-center gap-1.5">
+                                    <i data-lucide="moon" class="w-4 h-4"></i>
+                                    <span>夜</span>
+                                </div>
+                            </label>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-bold text-slate-700 mb-1">作業予定人数 <span class="text-rose-500">*</span></label>
+                        <div class="relative">
+                            <input type="number" id="workerCount" min="1" required placeholder="5"
+                                class="w-full px-3 py-2.5 rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition required-field pr-8">
+                            <span class="absolute right-3 top-2.5 text-slate-500 text-sm">名</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 責任者情報（手書きサイン対応） -->
+                <div class="md:col-span-2 pt-3 border-t border-slate-100 space-y-4">
+                    <div>
+                        <label class="block text-sm font-bold text-slate-700 mb-1">
+                            緊急連絡先（携帯） <span class="text-rose-500">*</span>
+                        </label>
+                        <input type="tel" id="emergencyPhone" required placeholder="例：090-1234-5678"
+                            class="w-full sm:w-1/2 px-3 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 outline-none required-field">
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <!-- 監督者 手書きサイン欄 -->
+                        <div>
+                            <div class="flex items-center justify-between mb-1">
+                                <label class="block text-sm font-bold text-slate-700">
+                                    監督者 サイン（手書き） <span class="text-rose-500">*</span>
+                                </label>
+                                <button type="button" onclick="clearSignature('siteManagerCanvas')" class="text-xs text-slate-500 hover:text-rose-600 flex items-center gap-1 no-print">
+                                    <i data-lucide="eraser" class="w-3.5 h-3.5"></i>
+                                    <span>消去</span>
+                                </button>
+                            </div>
+                            <div class="relative rounded-lg border-2 border-dashed border-slate-300 bg-slate-50/50 overflow-hidden" id="siteManagerCanvasWrapper">
+                                <canvas id="siteManagerCanvas" class="signature-canvas w-full h-28 cursor-crosshair block"></canvas>
+                                <div id="siteManagerPlaceholder" class="absolute inset-0 flex items-center justify-center pointer-events-none text-slate-400 text-xs">
+                                    ここに指またはマウスでサインしてください
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 工事責任者 手書きサイン欄 -->
+                        <div>
+                            <div class="flex items-center justify-between mb-1">
+                                <label class="block text-sm font-bold text-slate-700">
+                                    工事責任者 サイン（手書き） <span class="text-rose-500">*</span>
+                                </label>
+                                <button type="button" onclick="clearSignature('clientSupervisorCanvas')" class="text-xs text-slate-500 hover:text-rose-600 flex items-center gap-1 no-print">
+                                    <i data-lucide="eraser" class="w-3.5 h-3.5"></i>
+                                    <span>消去</span>
+                                </button>
+                            </div>
+                            <div class="relative rounded-lg border-2 border-dashed border-slate-300 bg-slate-50/50 overflow-hidden" id="clientSupervisorCanvasWrapper">
+                                <canvas id="clientSupervisorCanvas" class="signature-canvas w-full h-28 cursor-crosshair block"></canvas>
+                                <div id="clientSupervisorPlaceholder" class="absolute inset-0 flex items-center justify-center pointer-events-none text-slate-400 text-xs">
+                                    ここに指またはマウスでサインしてください
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- セクション2: 該当する危険作業の選択（連動型チェックリスト） -->
+        <section class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="bg-slate-50 px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <span class="bg-slate-800 text-white text-xs font-bold px-2 py-0.5 rounded">2</span>
+                    <h2 class="font-bold text-slate-800">特定危険作業の該当有無（選択すると詳細チェックが表示されます）</h2>
+                </div>
+            </div>
+
+            <div class="p-5">
+                <p class="text-sm text-slate-600 mb-4">今回の作業に含まれる項目をすべて選択してください。選択された作業に応じた安全対策チェックリストが自動的に展開されます。</p>
+                
+                <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3" id="hazard-toggles">
+                    <!-- 高所作業 -->
+                    <label class="cursor-pointer group">
+                        <input type="checkbox" value="high_place" class="peer sr-only hazard-checkbox" onchange="toggleHazardSection('high_place')">
+                        <div class="p-3 rounded-xl border-2 border-slate-200 peer-checked:border-amber-500 peer-checked:bg-amber-50 hover:bg-slate-50 transition text-center h-full flex flex-col items-center justify-center gap-1.5">
+                            <i data-lucide="arrow-up-from-line" class="w-6 h-6 text-slate-500 peer-checked:text-amber-600"></i>
+                            <span class="text-xs font-bold text-slate-700">高所作業<br><span class="text-[10px] font-normal text-slate-500">(2m以上)</span></span>
+                        </div>
+                    </label>
+
+                    <!-- 火気使用作業 -->
+                    <label class="cursor-pointer group">
+                        <input type="checkbox" value="fire_work" class="peer sr-only hazard-checkbox" onchange="toggleHazardSection('fire_work')">
+                        <div class="p-3 rounded-xl border-2 border-slate-200 peer-checked:border-rose-500 peer-checked:bg-rose-50 hover:bg-slate-50 transition text-center h-full flex flex-col items-center justify-center gap-1.5">
+                            <i data-lucide="flame" class="w-6 h-6 text-slate-500 peer-checked:text-rose-600"></i>
+                            <span class="text-xs font-bold text-slate-700">火気使用<br><span class="text-[10px] font-normal text-slate-500">(溶接・溶断)</span></span>
+                        </div>
+                    </label>
+
+                    <!-- 電気・活線作業 -->
+                    <label class="cursor-pointer group">
+                        <input type="checkbox" value="electrical" class="peer sr-only hazard-checkbox" onchange="toggleHazardSection('electrical')">
+                        <div class="p-3 rounded-xl border-2 border-slate-200 peer-checked:border-yellow-500 peer-checked:bg-yellow-50 hover:bg-slate-50 transition text-center h-full flex flex-col items-center justify-center gap-1.5">
+                            <i data-lucide="zap" class="w-6 h-6 text-slate-500 peer-checked:text-yellow-600"></i>
+                            <span class="text-xs font-bold text-slate-700">電気作業<br><span class="text-[10px] font-normal text-slate-500">(停電・活線)</span></span>
+                        </div>
+                    </label>
+
+                    <!-- 重機・クレーン -->
+                    <label class="cursor-pointer group">
+                        <input type="checkbox" value="heavy_machinery" class="peer sr-only hazard-checkbox" onchange="toggleHazardSection('heavy_machinery')">
+                        <div class="p-3 rounded-xl border-2 border-slate-200 peer-checked:border-orange-500 peer-checked:bg-orange-50 hover:bg-slate-50 transition text-center h-full flex flex-col items-center justify-center gap-1.5">
+                            <i data-lucide="truck" class="w-6 h-6 text-slate-500 peer-checked:text-orange-600"></i>
+                            <span class="text-xs font-bold text-slate-700">重機・揚重<br><span class="text-[10px] font-normal text-slate-500">(クレーン等)</span></span>
+                        </div>
+                    </label>
+
+                    <!-- 酸欠・密閉空間 -->
+                    <label class="cursor-pointer group">
+                        <input type="checkbox" value="confined_space" class="peer sr-only hazard-checkbox" onchange="toggleHazardSection('confined_space')">
+                        <div class="p-3 rounded-xl border-2 border-slate-200 peer-checked:border-purple-500 peer-checked:bg-purple-50 hover:bg-slate-50 transition text-center h-full flex flex-col items-center justify-center gap-1.5">
+                            <i data-lucide="wind" class="w-6 h-6 text-slate-500 peer-checked:text-purple-600"></i>
+                            <span class="text-xs font-bold text-slate-700">酸欠・密閉<br><span class="text-[10px] font-normal text-slate-500">(ピット・槽内)</span></span>
+                        </div>
+                    </label>
+
+                    <!-- 有機溶剤・化学物質 -->
+                    <label class="cursor-pointer group">
+                        <input type="checkbox" value="chemical" class="peer sr-only hazard-checkbox" onchange="toggleHazardSection('chemical')">
+                        <div class="p-3 rounded-xl border-2 border-slate-200 peer-checked:border-teal-500 peer-checked:bg-teal-50 hover:bg-slate-50 transition text-center h-full flex flex-col items-center justify-center gap-1.5">
+                            <i data-lucide="flask-conical" class="w-6 h-6 text-slate-500 peer-checked:text-teal-600"></i>
+                            <span class="text-xs font-bold text-slate-700">有機溶剤等<br><span class="text-[10px] font-normal text-slate-500">(塗装・薬品)</span></span>
+                        </div>
+                    </label>
+
+                    <!-- その他 -->
+                    <label class="cursor-pointer group">
+                        <input type="checkbox" value="other" class="peer sr-only hazard-checkbox" onchange="toggleHazardSection('other')">
+                        <div class="p-3 rounded-xl border-2 border-slate-200 peer-checked:border-indigo-500 peer-checked:bg-indigo-50 hover:bg-slate-50 transition text-center h-full flex flex-col items-center justify-center gap-1.5">
+                            <i data-lucide="plus-circle" class="w-6 h-6 text-slate-500 peer-checked:text-indigo-600"></i>
+                            <span class="text-xs font-bold text-slate-700">その他<br><span class="text-[10px] font-normal text-slate-500">(項目自由追加)</span></span>
+                        </div>
+                    </label>
+                </div>
+
+                <!-- 動的に展開される特定作業チェックリストコンテナ -->
+                <div id="dynamic-hazard-lists" class="mt-5 space-y-4"></div>
+            </div>
+        </section>
+
+        <!-- セクション3: 共通安全遵守事項チェックリスト -->
+        <section class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="bg-slate-50 px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <span class="bg-slate-800 text-white text-xs font-bold px-2 py-0.5 rounded">3</span>
+                    <h2 class="font-bold text-slate-800">共通安全遵守事項（全作業必須）</h2>
+                </div>
+                <button type="button" onclick="checkAllCommon()" class="text-xs text-blue-600 hover:text-blue-800 font-medium underline no-print">
+                    すべて確認済みにする
+                </button>
+            </div>
+
+            <div class="p-5 divide-y divide-slate-100" id="common-checklist">
+                <!-- JSで生成 -->
+            </div>
+        </section>
+
+        <!-- セクション4: 保護具・資格者確認 -->
+        <section class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="bg-slate-50 px-5 py-3.5 border-b border-slate-200 flex items-center gap-2">
+                <span class="bg-slate-800 text-white text-xs font-bold px-2 py-0.5 rounded">4</span>
+                <h2 class="font-bold text-slate-800">使用保護具・資格保有者確認</h2>
+            </div>
+
+            <div class="p-5">
+                <!-- 保護具チェック -->
+                <div>
+                    <h3 class="text-sm font-bold text-slate-700 mb-3 flex items-center gap-1.5">
+                        <i data-lucide="hard-hat" class="w-4 h-4 text-amber-500"></i>
+                        着用・携行する保護具
+                    </h3>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 text-sm">
+                        <label class="flex items-center space-x-2 p-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer">
+                            <input type="checkbox" class="rounded text-blue-600 w-4 h-4 ppe-check" checked>
+                            <span>保護帽（ヘルメット）</span>
+                        </label>
+                        <label class="flex items-center space-x-2 p-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer">
+                            <input type="checkbox" class="rounded text-blue-600 w-4 h-4 ppe-check" checked>
+                            <span>安全靴・保護靴</span>
+                        </label>
+                        <label class="flex items-center space-x-2 p-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer">
+                            <input type="checkbox" class="rounded text-blue-600 w-4 h-4 ppe-check">
+                            <span>フルハーネス型墜落制止用器具</span>
+                        </label>
+                        <label class="flex items-center space-x-2 p-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer">
+                            <input type="checkbox" class="rounded text-blue-600 w-4 h-4 ppe-check">
+                            <span>保護メガネ・ゴーグル</span>
+                        </label>
+                        <label class="flex items-center space-x-2 p-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer">
+                            <input type="checkbox" class="rounded text-blue-600 w-4 h-4 ppe-check">
+                            <span>防じん・防毒マスク</span>
+                        </label>
+                        <label class="flex items-center space-x-2 p-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer">
+                            <input type="checkbox" class="rounded text-blue-600 w-4 h-4 ppe-check">
+                            <span>絶縁用保護具・手袋</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- セクション5: 特記指示事項 -->
+        <section class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="bg-slate-50 px-5 py-3.5 border-b border-slate-200 flex items-center gap-2">
+                <span class="bg-slate-800 text-white text-xs font-bold px-2 py-0.5 rounded">5</span>
+                <h2 class="font-bold text-slate-800 flex items-center gap-1.5">
+                    <i data-lucide="file-warning" class="w-4 h-4 text-blue-500"></i>
+                    <span>特記指示事項</span>
+                </h2>
+            </div>
+
+            <div class="p-5">
+                <textarea id="specialInstructions" rows="4" placeholder="例：&#10;・通路歩行者の安全確保のため、作業エリア周囲にカラーコーンとバーを設置すること。&#10;・屋上端部での作業時は必ずフルハーネスを親綱に接続すること。"
+                    class="w-full p-3 rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 outline-none text-sm"></textarea>
+            </div>
+        </section>
+
+        <!-- セクション6: KY（危険予知）活動・承認サイン -->
+        <section class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="bg-slate-50 px-5 py-3.5 border-b border-slate-200 flex items-center gap-2">
+                <span class="bg-slate-800 text-white text-xs font-bold px-2 py-0.5 rounded">6</span>
+                <h2 class="font-bold text-slate-800">作業前KY（危険予知）ポイント・確認承認</h2>
+            </div>
+
+            <div class="p-5 space-y-4">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="bg-amber-50/70 p-4 rounded-xl border border-amber-200">
+                        <label class="block text-xs font-bold text-amber-900 uppercase tracking-wider mb-1">
+                            本日の重点危険ポイント（どんな危険が潜んでいるか） <span class="text-rose-500">*</span>
+                        </label>
+                        <textarea id="kyHazard" rows="2" required placeholder="例：脚立作業中のバランス喪失による墜落、および工具の落下"
+                            class="w-full p-2.5 rounded-lg border border-amber-300 bg-white focus:ring-2 focus:ring-amber-500 outline-none text-sm required-field"></textarea>
+                    </div>
+                    <div class="bg-emerald-50/70 p-4 rounded-xl border border-emerald-200">
+                        <label class="block text-xs font-bold text-emerald-900 uppercase tracking-wider mb-1">
+                            私達の安全行動目標（どう対策するか） <span class="text-rose-500">*</span>
+                        </label>
+                        <textarea id="kyCountermeasure" rows="2" required placeholder="例：脚立の天板には乗らず、工具には落下防止ストラップを装着する"
+                            class="w-full p-2.5 rounded-lg border border-emerald-300 bg-white focus:ring-2 focus:ring-emerald-500 outline-none text-sm required-field"></textarea>
+                    </div>
+                </div>
+
+                <!-- 承認チェックボックス -->
+                <div class="bg-slate-900 text-white p-4 rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                    <div class="space-y-3">
+                        <div class="text-sm leading-relaxed">
+                            <strong class="text-amber-400">安全指示事項の遵守誓約：</strong><br>
+                            上記の安全指示書の内容および工場・現場ルールを全作業員に周知徹底し、安全最優先で作業を行うことを誓約します。
+                        </div>
+                        <div class="flex flex-wrap items-center gap-4 pt-1">
+                            <label class="flex items-center space-x-2.5 cursor-pointer bg-slate-800/80 hover:bg-slate-800 px-3.5 py-2 rounded-lg border border-slate-700 transition">
+                                <input type="checkbox" id="supervisorApprovalCheck" class="w-5 h-5 rounded text-amber-500 focus:ring-amber-500" onchange="updateValidationState()">
+                                <span class="text-sm font-bold text-slate-100">監督者 確認・誓約</span>
+                            </label>
+                            <label class="flex items-center space-x-2.5 cursor-pointer bg-slate-800/80 hover:bg-slate-800 px-3.5 py-2 rounded-lg border border-slate-700 transition">
+                                <input type="checkbox" id="constructionManagerApprovalCheck" class="w-5 h-5 rounded text-amber-500 focus:ring-amber-500" onchange="updateValidationState()">
+                                <span class="text-sm font-bold text-slate-100">工事責任者 確認・誓約</span>
+                            </label>
+                        </div>
+                    </div>
+                    <div class="shrink-0 w-full sm:w-auto text-right">
+                        <span id="permit-badge" class="inline-block px-4 py-2 rounded-lg font-bold text-sm bg-rose-500/20 text-rose-300 border border-rose-500/50">
+                            未承認（入力不足）
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- フッターアクションバー -->
+    <div class="fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 p-3 shadow-lg z-30 no-print">
+        <div class="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-3">
+            <div class="text-xs text-slate-500 hidden sm:block">
+                ※入力内容はブラウザに自動保存されます
+            </div>
+            <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
+                <button type="button" onclick="exportCSV()" class="px-4 py-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-sm transition flex items-center gap-1.5">
+                    <i data-lucide="download" class="w-4 h-4"></i>
+                    <span>CSV出力</span>
+                </button>
+                <button type="button" onclick="printDocument()" class="px-4 py-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-sm transition flex items-center gap-1.5">
+                    <i data-lucide="printer" class="w-4 h-4"></i>
+                    <span>印刷 / PDF保存</span>
+                </button>
+                <button type="button" id="submitBtn" onclick="submitPermit()" disabled
+                    class="px-6 py-2.5 rounded-lg bg-slate-300 text-slate-500 font-bold text-sm transition flex items-center gap-1.5 cursor-not-allowed">
+                    <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+                    <span>作業許可を申請・確定</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 完了・通知モーダル -->
+    <div id="modal-overlay" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4 no-print">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl transform transition-all">
+            <div id="modal-icon" class="w-12 h-12 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-4">
+                <i data-lucide="check" class="w-6 h-6"></i>
+            </div>
+            <h3 id="modal-title" class="text-xl font-bold text-center text-slate-800 mb-2">作業許可が確定しました</h3>
+            <p id="modal-body" class="text-sm text-slate-600 text-center mb-6 leading-relaxed">
+                安全指示書のすべての必須項目が確認されました。現場での掲示用にPDF保存または印刷を行ってください。
+            </p>
+            <div class="flex flex-col gap-2">
+                <button type="button" onclick="closeModal(); printDocument();" class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm transition">
+                    このまま印刷 / PDF出力する
+                </button>
+                <button type="button" onclick="closeModal()" class="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm transition">
+                    閉じる
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 共通安全遵守事項データ
+        const commonSafetyItems = [
+            { id: 'c1', title: '新規入場者教育・KYミーティングの実施', desc: '作業開始前に全作業員へ現場ルール・危険箇所の周知およびKY活動を実施したか。' },
+            { id: 'c2', title: '作業エリアの区画・立入禁止措置', desc: '第三者や一般従業員が作業区域内に立ち入らないよう、カラーコーン・バリケード等で区画したか。' },
+            { id: 'c3', title: '使用工具・電動機械の始業前点検', desc: 'コードの被覆破れ、アース接続、回転部のカバー等に異常がないか点検したか。' },
+            { id: 'c4', title: '整理整頓・資材の転倒落下防止', desc: '通路や避難口・消火設備の前に資材を放置せず、資材の荷崩れ防止措置を行ったか。' },
+            { id: 'c5', title: '作業終了後の点検・原状復帰・火気確認', desc: '作業完了後の清掃、電源遮断、火気残存確認および発注側担当者への完了報告を行うか。' }
+        ];
+
+        // 特定危険作業別チェックリストデータ
+        const hazardDetails = {
+            high_place: {
+                title: '高所作業（2m以上）安全対策',
+                color: 'amber',
+                items: [
+                    'フルハーネス型墜落制止用器具を着用し、確実にフックを親綱・構造物へ掛けているか。',
+                    '作業床の確保（足場の点検、手すり・中桟・幅木の設置）が行われているか。',
+                    '上下同時作業の禁止、および工具の落下防止措置（ストラップ等）を実施しているか。',
+                    '悪天候（強風・大雨等）時の作業中止基準を確認しているか。'
+                ]
+            },
+            fire_work: {
+                title: '火気使用作業（溶接・溶断・グラインダー等）安全対策',
+                color: 'rose',
+                items: [
+                    '半径10m以内の可燃物・危険物を除去したか（除去困難な場合は不燃シートで完全養生）。',
+                    '作業現場に消火器（能力単位適合品）および水バケツを配置したか。',
+                    '火花飛散防止シート（スパッタシート）を設置し、火気監視人を配置したか。',
+                    '作業終了後、最低30分〜1時間の残火確認を行う体制をとっているか。'
+                ]
+            },
+            electrical: {
+                title: '電気・活線・停電作業安全対策',
+                color: 'yellow',
+                items: [
+                    '停電作業の場合、ブレーカー遮断後に検電器で無電圧を確認し、施錠（ロックアウト）・札掛けを行ったか。',
+                    '活線近接・活線作業の場合、絶縁用保護具（ゴム手袋等）および絶縁用防具を使用しているか。',
+                    '低圧・高圧電気取扱特別教育の修了者が作業に従事しているか。'
+                ]
+            },
+            heavy_machinery: {
+                title: '重機・クレーン・玉掛け作業安全対策',
+                color: 'orange',
+                items: [
+                    '作業半径内への立入禁止措置および専任の誘導員・合図者を配置したか。',
+                    'アウトリガーの最大張り出しと、地盤養生（敷鉄板・敷角）を実施したか。',
+                    'ワイヤーロープ・シャックル等の玉掛け用具の始業前点検を実施したか。',
+                    '資格証（移動式クレーン・玉掛け技能講習等）を携帯しているか。'
+                ]
+            },
+            confined_space: {
+                title: '酸欠・密閉空間（ピット・タンク・マンホール等）安全対策',
+                color: 'purple',
+                items: [
+                    '入槽前および作業中の酸素濃度（18%以上）・硫化水素濃度（10ppm以下）を測定・記録したか。',
+                    '換気設備（送風機等）による継続的な換気を実施しているか。',
+                    '外部に監視人を常時配置し、異常時の救出用空気呼吸器・ロープを準備しているか。'
+                ]
+            },
+            chemical: {
+                title: '有機溶剤・化学物質取扱作業安全対策',
+                color: 'teal',
+                items: [
+                    '使用する薬品・溶剤のSDS（安全データシート）を現場に備え付け、有害性を周知したか。',
+                    '局所排気装置の稼働または十分な換気を行い、適切な防毒マスク・保護手袋を着用しているか。',
+                    '火気厳禁の徹底および廃ウエス・空き缶の密閉容器への保管を行っているか。'
+                ]
+            }
+        };
+
+        // 検印状態管理（グローバルで確実に参照できるよう先頭付近で定義）
+        const stampState = {
+            agent: null,
+            staff: null,
+            instructor: null
+        };
+
+        // 検印の押印・解除処理
+        function toggleStamp(key, roleLabel) {
+            const btn = document.getElementById(`stamp-${key}`);
+            if (!btn) return;
+
+            if (stampState[key]) {
+                // 解除
+                stampState[key] = null;
+                btn.innerHTML = `<span class="text-[11px] text-slate-400 group-hover:text-slate-600 pointer-events-none no-print">タップして検印</span>`;
+            } else {
+                // 押印（本日の日付をMM/DD形式で表示）
+                const now = new Date();
+                const dateStr = `${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')}`;
+                stampState[key] = dateStr;
+                btn.innerHTML = `
+                    <div class="w-14 h-14 rounded-full border-2 border-rose-600 text-rose-600 flex flex-col items-center justify-center leading-tight select-none pointer-events-none transform -rotate-3 bg-rose-50/40">
+                        <span class="text-[9px] font-bold tracking-tighter border-b border-rose-600/60 px-1">${roleLabel}</span>
+                        <span class="text-[11px] font-bold my-0.5">${dateStr}</span>
+                        <span class="text-[8px] font-bold">検印済</span>
+                    </div>
+                `;
+            }
+        }
+
+        // 初期化処理
+        document.addEventListener('DOMContentLoaded', () => {
+            renderCommonChecklist();
+            setDefaultDates();
+            initSignaturePads();
+            if (typeof lucide !== 'undefined') {
+                lucide.createIcons();
+            }
+            
+            // 入力変更時のイベントリスナー登録
+            document.querySelectorAll('input, textarea, select').forEach(el => {
+                el.addEventListener('input', updateValidationState);
+                el.addEventListener('change', updateValidationState);
+            });
+
+            updateValidationState();
+        });
+
+        // 手書きサインキャンバスの状態管理
+        const signatureState = {
+            siteManagerCanvas: { signed: false, isDrawing: false, ctx: null },
+            clientSupervisorCanvas: { signed: false, isDrawing: false, ctx: null }
+        };
+
+        // サインパッドの初期化とイベント設定
+        function initSignaturePads() {
+            ['siteManagerCanvas', 'clientSupervisorCanvas'].forEach(id => {
+                const canvas = document.getElementById(id);
+                const ctx = canvas.getContext('2d');
+                signatureState[id].ctx = ctx;
+
+                // 高解像度ディスプレイ対応とサイズ調整
+                const resizeCanvas = () => {
+                    const rect = canvas.getBoundingClientRect();
+                    if (rect.width === 0) return;
+                    // 現在の描画内容を一時保存
+                    const tempImage = signatureState[id].signed ? canvas.toDataURL() : null;
+                    
+                    canvas.width = rect.width;
+                    canvas.height = rect.height;
+                    ctx.lineWidth = 2.5;
+                    ctx.lineCap = 'round';
+                    ctx.lineJoin = 'round';
+                    ctx.strokeStyle = '#0f172a';
+
+                    if (tempImage) {
+                        const img = new Image();
+                        img.onload = () => ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                        img.src = tempImage;
+                    }
+                };
+
+                resizeCanvas();
+                window.addEventListener('resize', resizeCanvas);
+
+                const getCoords = (e) => {
+                    const rect = canvas.getBoundingClientRect();
+                    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+                    return {
+                        x: clientX - rect.left,
+                        y: clientY - rect.top
+                    };
+                };
+
+                const startDraw = (e) => {
+                    if (e.cancelable) e.preventDefault();
+                    signatureState[id].isDrawing = true;
+                    const { x, y } = getCoords(e);
+                    ctx.beginPath();
+                    ctx.moveTo(x, y);
+                };
+
+                const draw = (e) => {
+                    if (!signatureState[id].isDrawing) return;
+                    if (e.cancelable) e.preventDefault();
+                    const { x, y } = getCoords(e);
+                    ctx.lineTo(x, y);
+                    ctx.stroke();
+
+                    if (!signatureState[id].signed) {
+                        signatureState[id].signed = true;
+                        const placeholder = document.getElementById(id.replace('Canvas', 'Placeholder'));
+                        const wrapper = document.getElementById(id + 'Wrapper');
+                        if (placeholder) placeholder.style.display = 'none';
+                        if (wrapper) {
+                            wrapper.classList.remove('border-dashed', 'border-slate-300', 'bg-slate-50/50');
+                            wrapper.classList.add('border-solid', 'border-slate-400', 'bg-white');
+                        }
+                        updateValidationState();
+                    }
+                };
+
+                const endDraw = () => {
+                    signatureState[id].isDrawing = false;
+                };
+
+                canvas.addEventListener('mousedown', startDraw);
+                canvas.addEventListener('mousemove', draw);
+                window.addEventListener('mouseup', endDraw);
+
+                canvas.addEventListener('touchstart', startDraw, { passive: false });
+                canvas.addEventListener('touchmove', draw, { passive: false });
+                canvas.addEventListener('touchend', endDraw);
+            });
+        }
+
+        // サインの消去
+        function clearSignature(id) {
+            const canvas = document.getElementById(id);
+            const ctx = signatureState[id].ctx;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            signatureState[id].signed = false;
+
+            const placeholder = document.getElementById(id.replace('Canvas', 'Placeholder'));
+            const wrapper = document.getElementById(id + 'Wrapper');
+            if (placeholder) placeholder.style.display = 'flex';
+            if (wrapper) {
+                wrapper.classList.add('border-dashed', 'border-slate-300', 'bg-slate-50/50');
+                wrapper.classList.remove('border-solid', 'border-slate-400', 'bg-white');
+            }
+            updateValidationState();
+        }
+
+        // サンプル用のダミー手書きサイン描画
+        function drawSampleSignature(id, text) {
+            const canvas = document.getElementById(id);
+            const ctx = signatureState[id].ctx;
+            clearSignature(id);
+
+            ctx.save();
+            ctx.font = 'italic 26px "Noto Sans JP", serif';
+            ctx.fillStyle = '#0f172a';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+            ctx.restore();
+
+            signatureState[id].signed = true;
+            const placeholder = document.getElementById(id.replace('Canvas', 'Placeholder'));
+            const wrapper = document.getElementById(id + 'Wrapper');
+            if (placeholder) placeholder.style.display = 'none';
+            if (wrapper) {
+                wrapper.classList.remove('border-dashed', 'border-slate-300', 'bg-slate-50/50');
+                wrapper.classList.add('border-solid', 'border-slate-400', 'bg-white');
+            }
+        }
+
+        // 本日の日付をデフォルトセット
+        function setDefaultDates() {
+            const today = new Date().toISOString().split('T')[0];
+            document.getElementById('workDate').value = today;
+        }
+
+        // 共通安全遵守事項のレンダリング
+        function renderCommonChecklist() {
+            const container = document.getElementById('common-checklist');
+            container.innerHTML = commonSafetyItems.map(item => `
+                <div class="py-3.5 first:pt-0 last:pb-0 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                    <div class="pr-2">
+                        <div class="font-bold text-sm text-slate-800">${item.title}</div>
+                        <div class="text-xs text-slate-500 mt-0.5">${item.desc}</div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-3 shrink-0">
+                        <!-- 監督者チェック -->
+                        <div class="flex items-center gap-1.5 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200">
+                            <span class="text-[11px] font-bold text-slate-600 mr-1">監督者:</span>
+                            <label class="cursor-pointer">
+                                <input type="radio" name="${item.id}_supervisor" value="ok" class="peer sr-only common-radio" onchange="updateValidationState()">
+                                <span class="px-2.5 py-1 rounded border border-slate-300 text-xs font-bold text-slate-600 peer-checked:bg-emerald-600 peer-checked:text-white peer-checked:border-emerald-600 transition inline-block">
+                                    確認済
+                                </span>
+                            </label>
+                            <label class="cursor-pointer">
+                                <input type="radio" name="${item.id}_supervisor" value="na" class="peer sr-only common-radio" onchange="updateValidationState()">
+                                <span class="px-2.5 py-1 rounded border border-slate-300 text-xs font-bold text-slate-600 peer-checked:bg-slate-600 peer-checked:text-white peer-checked:border-slate-600 transition inline-block">
+                                    対象外
+                                </span>
+                            </label>
+                        </div>
+                        <!-- 工事責任者チェック -->
+                        <div class="flex items-center gap-1.5 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200">
+                            <span class="text-[11px] font-bold text-slate-600 mr-1">工事責任者:</span>
+                            <label class="cursor-pointer">
+                                <input type="radio" name="${item.id}_manager" value="ok" class="peer sr-only common-radio" onchange="updateValidationState()">
+                                <span class="px-2.5 py-1 rounded border border-slate-300 text-xs font-bold text-slate-600 peer-checked:bg-blue-600 peer-checked:text-white peer-checked:border-blue-600 transition inline-block">
+                                    確認済
+                                </span>
+                            </label>
+                            <label class="cursor-pointer">
+                                <input type="radio" name="${item.id}_manager" value="na" class="peer sr-only common-radio" onchange="updateValidationState()">
+                                <span class="px-2.5 py-1 rounded border border-slate-300 text-xs font-bold text-slate-600 peer-checked:bg-slate-600 peer-checked:text-white peer-checked:border-slate-600 transition inline-block">
+                                    対象外
+                                </span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // 特定危険作業チェックリストの動的展開・削除
+        function toggleHazardSection(key) {
+            const checkbox = document.querySelector(`.hazard-checkbox[value="${key}"]`);
+            const container = document.getElementById('dynamic-hazard-lists');
+            const existing = document.getElementById(`hazard-card-${key}`);
+
+            if (checkbox.checked && !existing) {
+                if (key === 'other') {
+                    // 「その他」選択時のカスタムチェックリストカード
+                    const card = document.createElement('div');
+                    card.id = 'hazard-card-other';
+                    card.className = 'p-4 rounded-xl border border-indigo-200 bg-indigo-50/40 transition-all';
+                    card.innerHTML = `
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-3 pb-2 border-b border-indigo-200/70">
+                            <h4 class="font-bold text-sm text-indigo-900 flex items-center gap-1.5">
+                                <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
+                                その他の危険作業・独自安全対策チェックリスト
+                            </h4>
+                            <span class="text-[11px] font-bold text-indigo-700 bg-indigo-100 px-2 py-0.5 rounded">両者必須チェック</span>
+                        </div>
+                        <div class="flex gap-2 mb-3 no-print">
+                            <input type="text" id="custom-hazard-input" placeholder="追加する安全対策チェック項目を入力（例：フォークリフト誘導員の配置）"
+                                class="flex-1 px-3 py-2 text-xs sm:text-sm rounded-lg border border-indigo-300 bg-white focus:ring-2 focus:ring-indigo-500 outline-none"
+                                onkeydown="if(event.key === 'Enter'){ event.preventDefault(); addCustomHazardItem(); }">
+                            <button type="button" onclick="addCustomHazardItem()"
+                                class="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs sm:text-sm transition flex items-center gap-1 shrink-0">
+                                <i data-lucide="plus" class="w-4 h-4"></i>
+                                <span>項目追加</span>
+                            </button>
+                        </div>
+                        <div id="custom-hazard-items-list" class="space-y-2">
+                            <p id="custom-hazard-empty-msg" class="text-xs text-slate-500 text-center py-2">上の入力欄からチェック項目を追加してください。</p>
+                        </div>
+                    `;
+                    container.appendChild(card);
+                    lucide.createIcons();
+                    updateValidationState();
+                    return;
+                }
+
+                const data = hazardDetails[key];
+                const card = document.createElement('div');
+                card.id = `hazard-card-${key}`;
+                card.className = `p-4 rounded-xl border border-${data.color}-200 bg-${data.color}-50/40 transition-all`;
+                
+                let itemsHtml = data.items.map((text, idx) => `
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-lg bg-white/60 hover:bg-white border border-${data.color}-100 transition">
+                        <span class="text-xs sm:text-sm text-slate-700 leading-snug pr-2">${text}</span>
+                        <div class="flex items-center gap-3 shrink-0 self-end sm:self-center">
+                            <label class="flex items-center space-x-1.5 cursor-pointer bg-slate-50 px-2.5 py-1 rounded border border-slate-200 hover:bg-slate-100">
+                                <input type="checkbox" class="w-4 h-4 rounded text-emerald-600 hazard-detail-check" onchange="updateValidationState()">
+                                <span class="text-xs font-bold text-slate-700">監督者</span>
+                            </label>
+                            <label class="flex items-center space-x-1.5 cursor-pointer bg-slate-50 px-2.5 py-1 rounded border border-slate-200 hover:bg-slate-100">
+                                <input type="checkbox" class="w-4 h-4 rounded text-blue-600 hazard-detail-check" onchange="updateValidationState()">
+                                <span class="text-xs font-bold text-slate-700">工事責任者</span>
+                            </label>
+                        </div>
+                    </div>
+                `).join('');
+
+                card.innerHTML = `
+                    <div class="flex items-center justify-between mb-2 pb-2 border-b border-${data.color}-200/70">
+                        <h4 class="font-bold text-sm text-${data.color}-900 flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-${data.color}-500"></span>
+                            ${data.title}
+                        </h4>
+                        <span class="text-[11px] font-bold text-${data.color}-700 bg-${data.color}-100 px-2 py-0.5 rounded">両者必須チェック</span>
+                    </div>
+                    <div class="space-y-2">
+                        ${itemsHtml}
+                    </div>
+                `;
+                container.appendChild(card);
+            } else if (!checkbox.checked && existing) {
+                existing.remove();
+            }
+            updateValidationState();
+        }
+
+        // 「その他」のカスタムチェック項目を追加する関数
+        function addCustomHazardItem(presetText = '') {
+            const input = document.getElementById('custom-hazard-input');
+            const text = presetText || (input ? input.value.trim() : '');
+            if (!text) return;
+
+            const list = document.getElementById('custom-hazard-items-list');
+            const emptyMsg = document.getElementById('custom-hazard-empty-msg');
+            if (emptyMsg) emptyMsg.remove();
+
+            const itemRow = document.createElement('div');
+            itemRow.className = 'custom-hazard-row flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-lg bg-white/80 hover:bg-white border border-indigo-100 transition';
+            
+            const safeText = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            itemRow.innerHTML = `
+                <div class="flex items-center gap-2 pr-2">
+                    <button type="button" onclick="removeCustomHazardItem(this)" title="項目を削除"
+                        class="text-slate-400 hover:text-rose-500 p-1 rounded transition no-print shrink-0">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                    </button>
+                    <span class="text-xs sm:text-sm text-slate-700 leading-snug">${safeText}</span>
+                </div>
+                <div class="flex items-center gap-3 shrink-0 self-end sm:self-center">
+                    <label class="flex items-center space-x-1.5 cursor-pointer bg-slate-50 px-2.5 py-1 rounded border border-slate-200 hover:bg-slate-100">
+                        <input type="checkbox" class="w-4 h-4 rounded text-emerald-600 hazard-detail-check" onchange="updateValidationState()">
+                        <span class="text-xs font-bold text-slate-700">監督者</span>
+                    </label>
+                    <label class="flex items-center space-x-1.5 cursor-pointer bg-slate-50 px-2.5 py-1 rounded border border-slate-200 hover:bg-slate-100">
+                        <input type="checkbox" class="w-4 h-4 rounded text-blue-600 hazard-detail-check" onchange="updateValidationState()">
+                        <span class="text-xs font-bold text-slate-700">工事責任者</span>
+                    </label>
+                </div>
+            `;
+            list.appendChild(itemRow);
+            if (!presetText && input) input.value = '';
+            lucide.createIcons();
+            updateValidationState();
+        }
+
+        // 「その他」のカスタムチェック項目を削除する関数
+        function removeCustomHazardItem(btn) {
+            const row = btn.closest('.custom-hazard-row');
+            const list = document.getElementById('custom-hazard-items-list');
+            if (row) row.remove();
+            if (list && list.children.length === 0) {
+                list.innerHTML = '<p id="custom-hazard-empty-msg" class="text-xs text-slate-500 text-center py-2">上の入力欄からチェック項目を追加してください。</p>';
+            }
+            updateValidationState();
+        }
+
+        // すべての共通チェックを「確認済」にする
+        function checkAllCommon() {
+            commonSafetyItems.forEach(item => {
+                const supRadio = document.querySelector(`input[name="${item.id}_supervisor"][value="ok"]`);
+                const mgrRadio = document.querySelector(`input[name="${item.id}_manager"][value="ok"]`);
+                if (supRadio) supRadio.checked = true;
+                if (mgrRadio) mgrRadio.checked = true;
+            });
+            updateValidationState();
+        }
+
+        // バリデーションと進捗バーの更新
+        function updateValidationState() {
+            let totalChecks = 0;
+            let completedChecks = 0;
+
+            // 1. テキスト・数値・日付の必須項目チェック
+            const requiredFields = document.querySelectorAll('.required-field');
+            requiredFields.forEach(field => {
+                totalChecks++;
+                if (field.value && field.value.trim() !== '') {
+                    completedChecks++;
+                    field.classList.remove('border-rose-300', 'bg-rose-50/30');
+                }
+            });
+
+            // 1.2 天候の必須チェック
+            totalChecks++;
+            if (document.querySelector('input[name="weather"]:checked')) {
+                completedChecks++;
+            }
+
+            // 1.3 作業時間帯（昼/夜）の必須チェック
+            totalChecks++;
+            if (document.querySelector('input[name="workShift"]:checked')) {
+                completedChecks++;
+            }
+
+            // 1.5 手書きサインの必須チェック（監督者・工事責任者）
+            ['siteManagerCanvas', 'clientSupervisorCanvas'].forEach(id => {
+                totalChecks++;
+                if (signatureState[id] && signatureState[id].signed) {
+                    completedChecks++;
+                }
+            });
+
+            // 2. 共通安全チェックリスト（監督者・工事責任者のラジオボタン）
+            commonSafetyItems.forEach(item => {
+                totalChecks += 2;
+                const supChecked = document.querySelector(`input[name="${item.id}_supervisor"]:checked`);
+                const mgrChecked = document.querySelector(`input[name="${item.id}_manager"]:checked`);
+                if (supChecked) completedChecks++;
+                if (mgrChecked) completedChecks++;
+            });
+
+            // 3. 展開中の特定危険作業チェックリスト
+            const hazardDetailChecks = document.querySelectorAll('.hazard-detail-check');
+            hazardDetailChecks.forEach(chk => {
+                totalChecks++;
+                if (chk.checked) completedChecks++;
+            });
+
+            // 4. 最終誓約チェックボックス（監督者・工事責任者の2つ）
+            const supervisorApproval = document.getElementById('supervisorApprovalCheck');
+            const constructionManagerApproval = document.getElementById('constructionManagerApprovalCheck');
+            totalChecks += 2;
+            if (supervisorApproval.checked) completedChecks++;
+            if (constructionManagerApproval.checked) completedChecks++;
+
+            // 進捗率の計算
+            const percent = totalChecks === 0 ? 0 : Math.round((completedChecks / totalChecks) * 100);
+            document.getElementById('progress-percent').textContent = percent;
+            document.getElementById('progress-bar').style.width = `${percent}%`;
+
+            // 許可ステータスとボタン状態の更新
+            const isComplete = completedChecks === totalChecks;
+            const statusIndicator = document.getElementById('status-indicator');
+            const statusText = document.getElementById('status-text');
+            const permitBadge = document.getElementById('permit-badge');
+            const submitBtn = document.getElementById('submitBtn');
+            const progressBar = document.getElementById('progress-bar');
+
+            if (isComplete) {
+                statusIndicator.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block';
+                statusText.textContent = 'すべての安全確認が完了しました（作業許可可能）';
+                progressBar.className = 'bg-emerald-500 h-1.5 rounded-full transition-all duration-300';
+                
+                permitBadge.className = 'inline-block px-4 py-2 rounded-lg font-bold text-sm bg-emerald-500 text-white shadow-sm';
+                permitBadge.textContent = '承認・許可可能';
+
+                submitBtn.disabled = false;
+                submitBtn.className = 'px-6 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm transition flex items-center gap-1.5 shadow-md cursor-pointer';
+            } else {
+                const remaining = totalChecks - completedChecks;
+                statusIndicator.className = 'w-2.5 h-2.5 rounded-full bg-amber-500 inline-block';
+                statusText.textContent = `残り ${remaining} 項目の入力・確認が必要です`;
+                progressBar.className = 'bg-amber-500 h-1.5 rounded-full transition-all duration-300';
+
+                permitBadge.className = 'inline-block px-4 py-2 rounded-lg font-bold text-sm bg-rose-500/20 text-rose-300 border border-rose-500/50';
+                permitBadge.textContent = `未承認（残り${remaining}項目）`;
+
+                submitBtn.disabled = true;
+                submitBtn.className = 'px-6 py-2.5 rounded-lg bg-slate-300 text-slate-500 font-bold text-sm transition flex items-center gap-1.5 cursor-not-allowed';
+            }
+        }
+
+        // サンプルデータの入力
+        function loadSampleData() {
+            // 検印のサンプル押印
+            if (!stampState.agent) toggleStamp('agent', '現場代理人');
+            if (!stampState.staff) toggleStamp('staff', '担当者');
+            if (!stampState.instructor) toggleStamp('instructor', '指示者');
+
+            document.getElementById('projectName').value = '第2工場 空調設備定期メンテナンス工事';
+            document.getElementById('workContent').value = '空調室外機ファンモーター交換および配管補修作業';
+            document.getElementById('workLocation').value = '第2工場 屋上および北側搬入通路';
+            document.getElementById('companyName').value = '株式会社テクノ空調設備';
+            document.getElementById('constructionManagerName').value = '田中 健太';
+            const sunnyWeather = document.querySelector('input[name="weather"][value="晴れ"]');
+            if (sunnyWeather) sunnyWeather.checked = true;
+            const dayShift = document.querySelector('input[name="workShift"][value="昼"]');
+            if (dayShift) dayShift.checked = true;
+            document.getElementById('workerCount').value = '4';
+            document.getElementById('emergencyPhone').value = '090-8765-4321';
+            drawSampleSignature('siteManagerCanvas', '高橋 誠');
+            drawSampleSignature('clientSupervisorCanvas', '田中 健太');
+            
+            // 危険作業を2つ選択
+            const highPlace = document.querySelector('.hazard-checkbox[value="high_place"]');
+            const electrical = document.querySelector('.hazard-checkbox[value="electrical"]');
+            if (!highPlace.checked) { highPlace.checked = true; toggleHazardSection('high_place'); }
+            if (!electrical.checked) { electrical.checked = true; toggleHazardSection('electrical'); }
+
+            document.getElementById('specialInstructions').value = '・通路歩行者の安全確保のため、作業エリア周囲にカラーコーンとバーを設置すること。\n・屋上端部での作業時は必ずフルハーネスを親綱に接続すること。';
+            document.getElementById('kyHazard').value = '屋上端部での作業中のバランス喪失による墜落、および既存配線への接触による感電';
+            document.getElementById('kyCountermeasure').value = '親綱へのフック掛け100%実施と、電源遮断後の検電器による無電圧確認を2名で行う';
+
+            updateValidationState();
+        }
+
+        // フォームのリセット
+        function resetForm() {
+            // 検印のリセット
+            ['agent', 'staff', 'instructor'].forEach(key => {
+                if (stampState[key]) {
+                    const btn = document.getElementById(`stamp-${key}`);
+                    const role = btn ? btn.getAttribute('data-role') : '';
+                    toggleStamp(key, role);
+                }
+            });
+
+            document.querySelectorAll('input[type="text"], input[type="tel"], input[type="number"], textarea').forEach(el => {
+                el.value = '';
+            });
+            document.querySelectorAll('input[type="radio"]').forEach(el => el.checked = false);
+            document.querySelectorAll('.hazard-checkbox').forEach(el => {
+                if (el.checked) {
+                    el.checked = false;
+                    toggleHazardSection(el.value);
+                }
+            });
+            document.getElementById('supervisorApprovalCheck').checked = false;
+            document.getElementById('constructionManagerApprovalCheck').checked = false;
+            clearSignature('siteManagerCanvas');
+            clearSignature('clientSupervisorCanvas');
+            setDefaultDates();
+            updateValidationState();
+        }
+
+        // CSV出力機能（Excel管理台帳連携用）
+        function exportCSV() {
+            const headers = ['現場代理人検印', '担当者検印', '指示者検印', '工事件名', '作業内容', '作業場所', '施工会社名', '工事責任者名', '作業予定日', '天候', '作業時間帯', '作業人数', '監督者サイン', '緊急連絡先', '工事責任者サイン', '重点危険ポイント', '安全行動目標', '承認状態'];
+            const isApproved = !document.getElementById('submitBtn').disabled ? '承認済' : '未完了';
+            const weatherChecked = document.querySelector('input[name="weather"]:checked');
+            const shiftChecked = document.querySelector('input[name="workShift"]:checked');
+            
+            const row = [
+                stampState.agent ? `検印済(${stampState.agent})` : '未検印',
+                stampState.staff ? `検印済(${stampState.staff})` : '未検印',
+                stampState.instructor ? `検印済(${stampState.instructor})` : '未検印',
+                document.getElementById('projectName').value,
+                document.getElementById('workContent').value,
+                document.getElementById('workLocation').value,
+                document.getElementById('companyName').value,
+                document.getElementById('constructionManagerName').value,
+                document.getElementById('workDate').value,
+                weatherChecked ? weatherChecked.value : '',
+                shiftChecked ? shiftChecked.value : '',
+                document.getElementById('workerCount').value,
+                signatureState.siteManagerCanvas.signed ? '手書きサイン済' : '未署名',
+                document.getElementById('emergencyPhone').value,
+                signatureState.clientSupervisorCanvas.signed ? '手書きサイン済' : '未署名',
+                document.getElementById('kyHazard').value.replace(/\n/g, ' '),
+                document.getElementById('kyCountermeasure').value.replace(/\n/g, ' '),
+                isApproved
+            ].map(val => `"${(val || '').replace(/"/g, '""')}"`);
+
+            const bom = new Uint8Array([0xEF, 0xBB, 0xBF]);
+            const csvContent = headers.join(',') + '\n' + row.join(',');
+            const blob = new Blob([bom, csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            const dateStr = document.getElementById('workDate').value || 'export';
+            link.href = url;
+            link.download = `安全指示書_${dateStr}.csv`;
+            link.click();
+            URL.revokeObjectURL(url);
+        }
+
+        // 印刷・PDF保存処理
+        function printDocument() {
+            const now = new Date();
+            document.getElementById('print-date').textContent = now.toLocaleString('ja-JP');
+            window.print();
+        }
+
+        // 作業許可の確定処理
+        function submitPermit() {
+            if (document.getElementById('submitBtn').disabled) return;
+            const modal = document.getElementById('modal-overlay');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        // モーダルを閉じる
+        function closeModal() {
+            const modal = document.getElementById('modal-overlay');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+    </script>
+</body>
+</html>
